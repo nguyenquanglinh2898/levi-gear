@@ -19,11 +19,11 @@ function update(projectDir, argv = []) {
     return;
   }
   const result = sync(projectDir, Object.keys(existing.usecases), existing, { force: parseForce(argv) });
-  config.write(projectDir, { version: kitVersion(), usecases: result.usecases, router: result.router, team: result.team });
+  config.write(projectDir, { version: kitVersion(), targets: existing.targets || ['claude'], usecases: result.usecases, router: result.router, team: result.team });
   console.log(`Updated ${existing.version} -> ${kitVersion()} (${Object.keys(result.usecases).length} usecase(s))`);
   printReport(result.actions);
   for (const id of result.missing) console.log(`\n${id} is no longer in the kit; its unchanged files were removed.`);
-  if (Object.keys(result.usecases).length) console.log(`\nInvoke with:\n${INVOCATION_HELP}`);
+  if (Object.keys(result.usecases).length) console.log(`\nInvoke with:\n${(existing.targets || ['claude']).includes('claude') ? INVOCATION_HELP + '\n' : ''}${(existing.targets || []).includes('codex') ? '  $levi <request>    $levi-<usecase> <request>' : ''}`);
 }
 
 module.exports = { update };

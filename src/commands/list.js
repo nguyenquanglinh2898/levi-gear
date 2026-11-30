@@ -10,7 +10,7 @@ function list() {
     console.log(`${u.id}${roles}${requires}\n  ${u.description}`);
   }
   if (usecases.length) {
-    console.log(`\nInvoke with:\n${INVOCATION_HELP}`);
+    console.log(`\nInvoke with:\n${INVOCATION_HELP} (Claude Code)\n  $levi <request>    $levi-<usecase> <request> (Codex)`);
   }
 }
 

@@ -7,6 +7,7 @@ levi keeps its state in `.levi.json` at the project root. There is nothing to co
 ```json
 {
   "version": "0.1.0",
+  "targets": ["claude", "codex"],
   "usecases": {
     "brainstorming": {
       "files": {
@@ -23,6 +24,7 @@ levi keeps its state in `.levi.json` at the project root. There is nothing to co
 | Field | Meaning |
 |---|---|
 | `version` | The package version that last wrote the file |
+| `targets` | Installed platforms (`claude`, `codex`, or both); older configs default to Claude |
 | `usecases.<id>.files` | Each file written for that usecase: its project-relative path and the SHA-256 of the content when levi wrote it |
 | `router.files` | Files of the generated `levi` entry point |
 | `team.files` | The team agent files |
@@ -41,15 +43,21 @@ Configs from early versions listed files as an array without hashes. They still 
 
 `.claude/skills/levi/` is the entry point and `.claude/skills/levi-<usecase>/` holds each usecase.
 
+Codex reads the corresponding entry point and usecases from `.agents/skills/`.
+
 A skill folder holds the usecase's `SKILL.md` plus everything else in the usecase folder except `agents/` (references, scripts). Every skill folder also gets `scripts/quota-check.mjs`, the quota guard helper described in [Unattended runs](unattended-runs.md).
 
 ### Subagents
 
 `.claude/agents/levi-<usecase>-<role>.md`, Markdown with frontmatter. Team agents follow the same pattern without the usecase: `levi-<role>`, for example `.claude/agents/levi-pm.md`.
 
+Codex agents are TOML files in `.codex/agents/`.
+
 ## Manual-only flag
 
 Every levi skill is installed so Claude Code never triggers it on its own: the installed `SKILL.md` frontmatter carries `disable-model-invocation: true`.
+
+For Codex, each skill has `agents/openai.yaml` with `allow_implicit_invocation: false`.
 
 This is why the entry point reads a usecase's `SKILL.md` by path rather than calling it through a skill tool: manual-only skills cannot be called that way.
 

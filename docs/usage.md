@@ -8,6 +8,9 @@ levi runs only when you ask for it. Everything you type that does not start with
 |---|---|
 | `/levi <request>` | `/levi-<usecase> <request>` |
 
+In Codex use `$levi <request>` and `$levi-<usecase> <request>` instead. See
+[Codex support](codex.md) for checkpoint recovery.
+
 ## The entry point: `levi <request>`
 
 The entry point is a skill generated at install time from the usecases you installed. It follows these steps:
