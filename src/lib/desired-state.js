@@ -8,6 +8,7 @@ const { setField } = require('./frontmatter');
 const { renderRouter } = require('./router');
 
 const QUOTA_CHECK = path.join(__dirname, '..', 'runtime', 'quota-check.mjs');
+const CODEX_CHECKPOINT = path.join(__dirname, '..', 'runtime', 'codex-checkpoint.mjs');
 
 // Group keys say which part of the kit a file belongs to; they decide where its hash is
 // recorded in .levi.json.
@@ -65,7 +66,7 @@ function withRequired(byId, ids) {
 // The files a clean install of `ids` (and what they require) would contain: Map of
 // project-relative path to { content, group }. Nothing is written here. Usecases that are a team
 // role's skill are always installed, since the team always is and its agents rely on them.
-function build(kit, ids) {
+function build(kit, ids, targets = ['claude']) {
   const byId = new Map(kit.usecases.map((u) => [u.id, u]));
   const out = new Map();
   const missing = [];
@@ -78,12 +79,57 @@ function build(kit, ids) {
     }
     const usecase = byId.get(id);
     present.push(usecase);
-    addSkill(out, usecase, kit.runRules);
-    addAgents(out, usecase.agents, usecaseGroup(id));
+    if (targets.includes('claude')) {
+      addSkill(out, usecase, kit.runRules);
+      addAgents(out, usecase.agents, usecaseGroup(id));
+    }
+    if (targets.includes('codex')) {
+      const root = `.agents/skills/${skillName(id)}`;
+      for (const rel of walk(usecase.dir, true)) {
+        if (rel === 'workflow.js') continue; // Claude's Workflow runtime is not used by Codex.
+        let content = fs.readFileSync(path.join(usecase.dir, rel));
+        if (rel === 'SKILL.md') {
+          let skill = content.toString('utf8');
+          skill = skill.replace('On Claude Code the implementation runs as a Workflow of independent subagents. ', '');
+          skill = skill.replace(/   - \*With a Workflow tool \(Claude Code\):\*[\s\S]*?   - \*Without a Workflow tool:\* /, '   - ');
+          skill = skill.replace(/Continue in the same session with `resumeFromRunId` and a higher `maxRounds`\./g, 'Continue from the saved work folder and increase the round limit.');
+          skill = skill.replace(/Claude Code runs `workflow\.js`\./g, 'Run the documented steps with fresh Codex subagents.');
+          skill = skill.replace(/The steps (?:the Workflow|`workflow\.js`) runs, and the ones you run when there is no Workflow tool\./g, 'Run the following steps in order.');
+          const rules = kit.runRules.split('### Quota guard')[0];
+          content = joinSections(skill, rules, `### Codex checkpoint and recovery\n\nBefore doing work, create a unique run folder docs/levi-runs/<slug>-<unique-id>/ and use scripts/codex-checkpoint.mjs from this skill directory. Prepare a JSON file with {"usecase":"${id}","request":"<user request>"}, then run \`node <skill-dir>/scripts/codex-checkpoint.mjs init <run-folder>/checkpoint.json < <json-file>\`. Do not include secrets. Record the checkpoint path for the user.\n\nBefore starting each numbered stage, and after each stage or build/review round, prepare JSON with status (running, blocked, waiting_user, or complete), stage, summary, and next (the exact next action, including artifact and lock paths), then run \`node <skill-dir>/scripts/codex-checkpoint.mjs save <run-folder>/checkpoint.json < <json-file>\`. Never mark a stage complete before validating its artifacts. Preserve work, test locks and checkpoint when interrupted, blocked or waiting. On an explicit request to resume, read the checkpoint, the work folder and current git state, verify the locked tests before making changes, and continue at the recorded action without repeating completed stages. If the state is ambiguous, report it and ask rather than guessing. Only mark complete after all gates and reports succeed. Remove temporary JSON input files; keep the checkpoint. If required subagents or tools are unavailable, record blocked and report it. Automatic quota resume is not available through this skill; report this limitation.`);
+        }
+        if (rel === 'SKILL.md') content = content.replace('status (running, blocked, waiting_user, or complete)', 'status (running, interrupted, blocked, waiting_user, or complete)').replace('Automatic quota resume is not available through this skill; report this limitation.', '');
+        if (rel === 'SKILL.md' && id === 'code-review') {
+          content = content.replace('docs/levi-runs/<slug>-<unique-id>/', 'a unique directory in the operating system temporary directory, outside the project');
+        }
+        if (rel === 'SKILL.md') content += '\nA running stage is not evidence that its subagent completed. On resume, first establish that the previous coordinator is no longer active. If an earlier run stopped with status running, record status interrupted; report that the cause is unknown unless there is direct evidence. Check whether every required artifact exists and was validated. If not, rerun that stage with the appropriate fresh subagent before advancing, while preserving existing user files and test locks. Never infer success from a scheduled next action. Before dispatching a subagent, checkpoint that the stage is in progress and name the subagent and its expected artifacts; only checkpoint the next stage after it finishes and its results are validated. While waiting, check the agent status with the available collaboration tools, distinguish still running from failed, and report meaningful progress. If an agent fails or cannot complete, save the error and the recovery action as blocked; do not assume success. Never start a second coordinator while the original is still active.\n';
+        if (rel === 'SKILL.md') content += '\nWhen cleaning up workflow-owned binary files such as XLSX snapshots, use a filesystem command appropriate for the platform; text patch tools cannot delete binary files. Delete only paths the workflow owns and only after the relevant gates have passed.\n';
+        put(out, `${root}/${rel}`, content, usecaseGroup(id));
+      }
+      put(out, `${root}/agents/openai.yaml`, 'policy:\n  allow_implicit_invocation: false\n', usecaseGroup(id));
+      put(out, `${root}/scripts/codex-checkpoint.mjs`, fs.readFileSync(CODEX_CHECKPOINT), usecaseGroup(id));
+      for (const agent of usecase.agents) put(out, `.codex/agents/${agent.name}.toml`, codexAgent(agent), usecaseGroup(id));
+    }
   }
-  addRouter(out, present, kit.team);
-  addAgents(out, kit.team, 'team', (agent) => withRoleSkills(agent, present, SKILL_DIR));
+  if (targets.includes('claude')) {
+    addRouter(out, present, kit.team);
+    addAgents(out, kit.team, 'team', (agent) => withRoleSkills(agent, present, SKILL_DIR));
+  }
+  if (targets.includes('codex')) {
+    if (present.length) {
+      const router = renderRouter('.agents/skills', present, kit.team)
+        .replaceAll('/levi-<usecase>', '$levi-<usecase>')
+        .replace('## Steps\n', `## Resume\n\nWhen the user asks to resume a levi run, locate its checkpoint under docs/levi-runs/ or use the checkpoint path supplied by the user. If several incomplete runs match, ask which one; do not guess. Read the checkpoint and select the usecase named in it. Read that skill and follow its Codex checkpoint and recovery instructions. Do not start a new run or perform intake again. If the checkpoint is complete, say so and stop. Code-review checkpoints are outside the project; require the user to supply their path.\n\n## Steps\n`);
+      put(out, '.agents/skills/levi/SKILL.md', router, 'router');
+      put(out, '.agents/skills/levi/agents/openai.yaml', 'policy:\n  allow_implicit_invocation: false\n', 'router');
+    }
+    for (const agent of kit.team) put(out, `.codex/agents/${agent.name}.toml`, codexAgent(withRoleSkills(agent, present, '.agents/skills')), 'team');
+  }
   return { files: out, missing, ids: present.map((u) => u.id) };
+}
+
+function codexAgent(agent) {
+  return `name = ${JSON.stringify(agent.name)}\ndescription = ${JSON.stringify(`${agent.description} Only use when a levi workflow delegates to this agent.`)}\ndeveloper_instructions = ${JSON.stringify(agent.body.trim())}\n`;
 }
 
 module.exports = { build, usecaseGroup };

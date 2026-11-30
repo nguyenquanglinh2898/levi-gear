@@ -101,7 +101,7 @@ function recordFiles(actions, ids) {
 // Brings the project in line with the kit for `ids`, touching only files the user
 // has not changed. `previous` is the stored config. With dryRun nothing is written.
 function sync(projectDir, ids, previous, { force = false, dryRun = false } = {}) {
-  const desired = build(loadKit(), ids);
+  const desired = build(loadKit(), ids, previous.targets || ['claude']);
   const actions = plan(projectDir, desired, trackedFiles(previous), force);
   if (!dryRun) apply(projectDir, actions);
   return { actions, missing: desired.missing, ...recordFiles(actions, desired.ids) };

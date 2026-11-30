@@ -25,8 +25,11 @@ An unknown command prints `Unknown command: <name>` followed by the help, and ex
 ## levi init
 
 ```text
-levi init [usecase...]
+levi init [--tools claude,codex] [usecase...]
 ```
+
+The default target is Claude Code. Use `--tools codex` for Codex or
+`--tools claude,codex` for both. Re-running `init` adds targets to an existing installation.
 
 Installs usecases, the team agents and the `levi` entry point, and writes `.levi.json`.
 

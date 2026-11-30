@@ -1,16 +1,17 @@
 {
   "name": "levi-gear",
   "version": "0.5.0",
-  "description": "Summon a whole software team (PM, teamlead, developer, designer, QA) into Claude Code: test-first workflows that run unattended, outlast the quota and never trample your files",
+  "description": "Install a software team (PM, teamlead, developer, designer, QA) as Claude Code or Codex skills and agents with test-first workflows",
   "bin": {
     "levi": "./bin/levi.js"
   },
   "scripts": {
-    "test": "node --test test/quota-check.test.mjs test/legacy-tools-cleanup.test.mjs"
+    "test": "node --test test/quota-check.test.mjs test/legacy-tools-cleanup.test.mjs test/codex-install.test.mjs test/codex-checkpoint.test.mjs test/lock-tests.test.mjs"
   },
   "files": [
     "agents",
     "bin",
+    "docs",
     "src",
     "usecases"
   ],

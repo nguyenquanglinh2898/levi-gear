@@ -14,9 +14,11 @@ import crypto from 'node:crypto';
 
 const RESULT_LINE = /^\s*- \*\*(Status|Evidence):\*\*.*$/gm;
 
-function hash(file) {
-  let text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-  if (file.endsWith('.md')) text = text.replace(RESULT_LINE, '');
+function hash(file, legacy = false, logicalPath = file) {
+  const bytes = fs.readFileSync(file);
+  if (!legacy && !logicalPath.endsWith('.md')) return crypto.createHash('sha256').update(bytes).digest('hex');
+  let text = bytes.toString('utf8').replace(/\r\n/g, '\n');
+  if (logicalPath.endsWith('.md')) text = text.replace(RESULT_LINE, '');
   return crypto.createHash('sha256').update(text).digest('hex');
 }
 
@@ -30,22 +32,33 @@ function lock(dir, paths) {
   if (!paths.length) throw new Error('nothing to lock');
   const files = {};
   for (const file of [...new Set(paths.flatMap(walk))].map((f) => path.normalize(f))) {
-    const copy = path.join(dir, 'files', file);
+    // Keep snapshots out of test discovery (for example Node's **/*.test.js).
+    const copy = path.join(dir, 'files', `${file}.levi-snapshot`);
     fs.mkdirSync(path.dirname(copy), { recursive: true });
     fs.copyFileSync(file, copy);
     files[file] = hash(file);
   }
-  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ files }, null, 2) + '\n');
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ version: 2, files }, null, 2) + '\n');
   console.log(JSON.stringify({ locked: Object.keys(files) }, null, 2));
 }
 
 function verify(dir) {
-  const { files } = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+  const { files, version } = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
   const restored = [];
   for (const [file, expected] of Object.entries(files)) {
-    if (fs.existsSync(file) && hash(file) === expected) continue;
+    const snapshot = path.join(dir, 'files', `${file}.levi-snapshot`);
+    const legacy = path.join(dir, 'files', file);
+    // Move old snapshots out of test discovery even when the original is intact.
+    if (!fs.existsSync(snapshot) && fs.existsSync(legacy) && fs.statSync(legacy).isFile()) fs.renameSync(legacy, snapshot);
+    if (!fs.existsSync(snapshot)) throw new Error(`snapshot missing: ${file}`);
+    const currentSnapshotHash = hash(snapshot, false, file);
+    const oldHash = version !== 2 && currentSnapshotHash !== expected;
+    if (currentSnapshotHash !== expected && (!oldHash || hash(snapshot, true, file) !== expected)) {
+      throw new Error(`snapshot corrupted: ${file}`);
+    }
+    if (fs.existsSync(file) && hash(file, oldHash) === expected) continue;
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.copyFileSync(path.join(dir, 'files', file), file);
+    fs.copyFileSync(snapshot, file);
     restored.push(file);
   }
   console.log(JSON.stringify({ intact: restored.length === 0, restored, checked: Object.keys(files).length }, null, 2));

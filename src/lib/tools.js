@@ -1,4 +1,4 @@
-// levi installs for Claude Code only: skills go to .claude/skills, subagents to .claude/agents.
+// Claude Code's installation paths and agent renderer. Codex artifacts are built separately.
 const SKILL_DIR = '.claude/skills';
 const AGENT_DIR = '.claude/agents';
 

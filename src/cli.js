@@ -9,8 +9,8 @@ const HELP = `levi ${kitVersion()}
 Usage: levi <command>
 
 Commands:
-  init [usecase...]
-           Install usecases (all by default) for Claude Code
+  init [--tools claude,codex] [usecase...]
+           Install usecases (all by default; Claude Code by default)
   update [--force [path...]]
            Refresh installed files to this package version. Files you changed are kept;
            --force overwrites them (all, or only the given paths)

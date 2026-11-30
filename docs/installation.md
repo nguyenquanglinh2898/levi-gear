@@ -3,7 +3,7 @@
 ## Requirements
 
 - Node.js 18 or newer
-- A project folder where you use Claude Code
+- A project folder where you use Claude Code or Codex
 
 levi is not installed globally. You run it with `npx` from the root of your project.
 
@@ -14,6 +14,10 @@ npx levi-gear@latest init
 ```
 
 This installs every usecase in the kit. Run it from the project root: levi writes into the current directory.
+
+To install for Codex, use `npx levi-gear@latest init --tools codex`; use
+`--tools claude,codex` for both. See [Codex support](codex.md) for prerequisites
+and recovery limitations.
 
 ### Choose usecases
 
@@ -70,9 +74,9 @@ git commit -m "chore: install levi"
 
 | Message | Cause |
 |---|---|
-| `levi supports Claude Code only; the --tools option no longer exists.` | `--tools` was passed. Earlier versions accepted it for Codex and Copilot. Nothing is installed. |
+| `Unknown tool; choose claude or codex` | An unsupported value was supplied to `--tools`. Nothing is installed. |
 | `Not found in kit: x` | A usecase name does not exist. The other usecases named are still installed; the command exits with code 1. |
 
 ## Uninstall
 
-There is no uninstall command. To remove levi, delete the files it wrote: the `levi*` entries under `.claude/skills/` and `.claude/agents/`, and `.levi.json`. [Configuration and file layout](configuration.md) lists them, and `.levi.json` records every path.
+There is no uninstall command. To remove levi, delete the files it wrote as recorded in `.levi.json`, then remove that configuration file. Depending on the selected targets, managed files live under `.claude/skills/`, `.claude/agents/`, `.agents/skills/` and `.codex/agents/`.
