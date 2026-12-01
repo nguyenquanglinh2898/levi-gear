@@ -1,6 +1,6 @@
 {
   "name": "levi-gear",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Install a software team (PM, teamlead, developer, designer, QA) as Claude Code or Codex skills and agents with test-first workflows",
   "bin": {
     "levi": "./bin/levi.js"
