@@ -1,16 +1,16 @@
 export const meta = {
   name: 'levi-create-feature',
-  description: 'Implement a feature test-first: tests and QA scenarios from the spec, reviewed and locked, then code until every test passes, the teamlead approves the review and every E2E scenario passes',
+  description: 'Implement a feature test-first: tests and QA scenarios from the spec, reviewed and locked, then code until every test passes and the teamlead approves the review; when browser tests are on, until every E2E scenario passes too',
   whenToUse: 'Started by the levi-create-feature skill once the spec, the brainstorming plan and the designs are ready',
   phases: [
     { title: 'Plan', detail: 'the teamlead turns the brainstorming plan into an execution plan' },
     { title: 'Tests', detail: 'developer tests and QA scenarios, written apart and reviewed against the spec' },
     { title: 'Lock', detail: 'snapshot and hash the tests, and snapshot the test cases as QA wrote them' },
-    { title: 'Build', detail: 'implement, run the tests, review, then E2E; repeat until the review approves and every scenario passes' },
+    { title: 'Build', detail: 'implement, run the tests, review, then E2E when browser tests are on; repeat until the review approves and, with browser tests on, every scenario passes' },
   ],
 }
 
-// args: { slug, feature, spec, plan, designs?, featureId?, testBase?, skillDir, maxRounds? } — see the skill's SKILL.md.
+// args: { slug, feature, spec, plan, designs?, featureId?, testBase?, browserTests?, browserScope?, skillDir, maxRounds? } — see the skill's SKILL.md.
 const A = args || {}
 const absent = ['slug', 'feature', 'spec', 'plan', 'skillDir'].filter((k) => !A[k])
 if (absent.length) return { status: 'error', message: `missing args: ${absent.join(', ')}` }
@@ -32,6 +32,14 @@ const LOCK = `node ${A.skillDir}/scripts/lock-tests.mjs`
 const REVIEW_GUIDE = `${A.skillDir}/../levi-code-review/references/review-guide.md`
 const MAX_TEST_REVIEWS = 5
 const MAX_BUILD_ROUNDS = A.maxRounds || 10
+// Browser tests (the E2E run) are slow and optional: the user chooses at the start, and a missing value means no.
+const BROWSER = A.browserTests === true
+const BROWSER_SCOPE = BROWSER && A.browserScope ? String(A.browserScope) : ''
+// QA writes and changes test cases with the strongest setting; running them keeps the agent's default.
+const QA_WRITE = { model: 'opus', effort: 'high' }
+
+// With browser tests off, nothing in the run may open a browser: not the new tests, and not the suite the gate runs.
+const NO_BROWSER = BROWSER ? '' : '\n\nBrowser tests are off for this run: write or rely on no test that opens a browser (an E2E runner, Playwright, a browser project of Vitest), and make every test command you return (testCommand and suiteCommand) leave out the tests that do.'
 
 const CONTEXT = [
   `Feature: ${A.feature}`,
@@ -103,6 +111,7 @@ const E2E = obj({
   status: STATUS,
   summary: { type: 'string' },
   results: { type: 'array', items: obj({ id: { type: 'string' }, result: { type: 'string', enum: ['PASS', 'FAIL'] }, evidence: { type: 'string' } }) },
+  skipped: { ...STRINGS, description: 'IDs of the cases left out on purpose because of the scope the user set. Empty when no scope was set' },
 })
 const IMPL = obj({ status: STATUS, summary: { type: 'string' }, files: STRINGS, blockers: STRINGS })
 const CODE_REVIEW = obj({
@@ -162,8 +171,8 @@ You are starting the implementation of this feature. Read the spec, the brainsto
    - criteria: every acceptance criterion ID in the spec.
    - testGroups: split the unit and feature tests into groups that can be written in parallel, each with the criteria it covers and the folder where the project's framework expects those tests. Every criterion belongs to at least one group.
    - batches: the implementation tasks in dependency order. Tasks in one batch run in parallel in the same working tree, so they must not touch the same files.
-   - testSetup when the project cannot run unit and feature tests yet (pick the framework that fits the stack), testCommand, suiteCommand, and how to start the app for end-to-end tests (app.start, app.url, app.notes, including seed data or env it needs).
-   Ask in questions only what the spec cannot answer.`,
+   - testSetup when the project cannot run unit and feature tests yet (pick the framework that fits the stack), testCommand, suiteCommand, and how to start the app for end-to-end tests (app.start, app.url, app.notes, including seed data or env it needs).${BROWSER ? '' : ' Browser tests will not run, so leave app.start, app.url and app.notes empty.'}
+   Ask in questions only what the spec cannot answer.${NO_BROWSER}`,
   { label: 'teamlead:plan', agentType: 'levi-teamlead', schema: PLAN },
 )
 for (let i = 0; plan && i < 2; i++) {
@@ -172,7 +181,7 @@ for (let i = 0; plan && i < 2; i++) {
   if (!uncovered.length) break
   log(`criteria with no test group: ${uncovered.join(', ')}; asking the teamlead to fix the plan`)
   plan = await agent(
-    `${CONTEXT}\n\nYour execution plan in ${TASKS} leaves these acceptance criteria out of every test group: ${uncovered.join(', ')}. Put each into a test group, update ${TASKS}, and return the whole corrected plan.`,
+    `${CONTEXT}\n\nYour execution plan in ${TASKS} leaves these acceptance criteria out of every test group: ${uncovered.join(', ')}. Put each into a test group, update ${TASKS}, and return the whole corrected plan.${NO_BROWSER}`,
     { label: 'teamlead:plan-fix', agentType: 'levi-teamlead', schema: PLAN },
   )
 }
@@ -203,7 +212,7 @@ Write the unit tests and feature tests of test group ${g.id} (${g.area}). They c
 - Every criterion of the group has at least one test, and each test names the criterion it covers (for example "AC-3: ...").
 - The feature is not built yet, so these tests are expected to fail now. Do not write application code, stubs or fakes of the feature.
 - Work from the spec alone: do not read ${SCENARIOS} or the tests of other groups. If files from an earlier run exist, bring them in line with the spec.
-- After this step the tests are locked: the code will have to pass them and nobody may change them. Get them right now.
+- After this step the tests are locked: the code will have to pass them and nobody may change them. Get them right now.${NO_BROWSER}
 
 Return every test file you created or changed (helpers and fixtures included).`,
         { label: `developer:tests-${g.id}`, phase: 'Tests', agentType: 'levi-developer', schema: WRITTEN },
@@ -231,7 +240,7 @@ Check that:
 - each test can fail on a real bug; a test that already passes without the feature needs a real reason;
 - they use the project's framework and the interfaces in ${TASKS}, and one command runs exactly these tests (return it as testCommand).
 
-The tests belong to the developer: do not edit them. Approve only when nothing is left to change.`,
+The tests belong to the developer: do not edit them. Approve only when nothing is left to change.${NO_BROWSER}`,
       { label: `teamlead:review-tests-${i}`, phase: 'Tests', agentType: 'levi-teamlead', schema: SPEC_REVIEW },
     )
     if (!review) return { stop: 'blocked', detail: 'the test review did not complete' }
@@ -240,7 +249,7 @@ The tests belong to the developer: do not edit them. Approve only when nothing i
     if (questions.length) return { stop: 'spec_questions', questions }
     if (review.approved) return { files, testCommand }
     const fixed = await agent(
-      `${CONTEXT}\n\nThe review of your unit and feature tests against the spec found these problems. Fix each one in the tests, and only these:\n${JSON.stringify(review.issues, null, 2)}\nThe spec decides. Do not write application code. Return every test file of the feature (${files.join(', ')}, plus any you add).`,
+      `${CONTEXT}\n\nThe review of your unit and feature tests against the spec found these problems. Fix each one in the tests, and only these:\n${JSON.stringify(review.issues, null, 2)}\nThe spec decides. Do not write application code. Return every test file of the feature (${files.join(', ')}, plus any you add).${NO_BROWSER}`,
       { label: `developer:fix-tests-${i}`, phase: 'Tests', agentType: 'levi-developer', schema: WRITTEN },
     )
     if (fixed) fixed.files.forEach((f) => files.includes(f) || files.push(f))
@@ -261,12 +270,12 @@ Output base: ${TEST_BASE}. If its files exist from an earlier run, they are your
 
 On top of the guide:
 - Every acceptance criterion in ${plan.criteria.join(', ')} is in the refs of at least one case.
-- Each case can be run end to end ${plan.hasUi ? 'in a browser' : 'through the API or the CLI'} by someone who has only the rendered file and the running app (${plan.app.url}).
+- Each case can be run end to end ${plan.hasUi ? 'in a browser' : 'through the API or the CLI'} by someone who has only the rendered file and the running app${BROWSER ? ` (${plan.app.url})` : ''}.
 - Do not record results: they are recorded when the cases are run, after the code is built.
 - The spec is Ready, so it should settle everything a case needs. Put every ambiguity you find into questions as well.
 
 Return the number of cases as scenarioCount.`,
-    { label: 'qa:scenarios', phase: 'Tests', agentType: 'levi-qa', schema: WRITTEN },
+    { label: 'qa:scenarios', phase: 'Tests', agentType: 'levi-qa', schema: WRITTEN, ...QA_WRITE },
   )
   if (!written || written.status === 'BLOCKED') return { stop: 'blocked', detail: written ? written.summary : 'QA did not write the scenarios' }
   let questions = questionsOf(written)
@@ -291,7 +300,7 @@ The file belongs to QA: do not edit it. Approve only when nothing is left to cha
     written =
       (await agent(
         `${CONTEXT}\n\nThe review of ${SCENARIOS} against the spec found these problems. Fix each one, and only these, as your test case guide (${TEST_GUIDE}, "Changing test cases") says, with the cases file ${CASES} and the output base ${TEST_BASE}:\n${JSON.stringify(review.issues, null, 2)}\nThe spec decides. Return the number of cases as scenarioCount.`,
-        { label: `qa:fix-scenarios-${i}`, phase: 'Tests', agentType: 'levi-qa', schema: WRITTEN },
+        { label: `qa:fix-scenarios-${i}`, phase: 'Tests', agentType: 'levi-qa', schema: WRITTEN, ...QA_WRITE },
       )) || written
   }
   return { stop: 'blocked', detail: `the scenarios were not approved after ${MAX_TEST_REVIEWS} reviews` }
@@ -314,6 +323,7 @@ if (!locked || locked.exitCode !== 0) return { status: 'blocked', stage: 'lock',
 const snapped = await snapshotScenarios()
 if (!snapped || snapped.exitCode !== 0) return { status: 'blocked', stage: 'lock', detail: snapped ? snapped.summary : 'the test cases could not be snapshotted' }
 log(`locked ${tests.files.length} test file(s); ${scenarios.scenarioCount} test case(s) kept as QA wrote them`)
+const CASE_IDS = Array.from({ length: scenarios.scenarioCount }, (_, i) => `TC-${FEATURE_ID}-${String(i + 1).padStart(3, '0')}`)
 
 const REVIEW_PHASE = 'Build'
 // ---- review of the change: one teamlead, or slices merged by a lead when the change is large ----
@@ -410,7 +420,7 @@ ${output}`,
   )
 }
 
-// ---- 4. Build: implement, tests, review, then E2E, until the review approves and every scenario passes ----
+// ---- 4. Build: implement, tests, review, then E2E when browser tests are on, until the review approves and every scenario passes ----
 
 const RULES = LOCKED_RULES(tests.files)
 
@@ -458,7 +468,11 @@ async function e2e(note) {
   return agent(
     `${CONTEXT}
 
-The code was approved in review. Run every test case in ${SCENARIOS} (there are ${scenarios.scenarioCount}) against the running app and record the results, following your test case guide, ${TEST_GUIDE} ("Recording results"), with the cases file ${CASES} and the output base ${TEST_BASE}. Run them ${
+The code was approved in review. Run ${
+      BROWSER_SCOPE
+        ? `only the test cases in ${SCENARIOS} that the user chose with these words: "${BROWSER_SCOPE}". List the IDs of the others in skipped and do not run them`
+        : `every test case in ${SCENARIOS} (there are ${scenarios.scenarioCount})`
+    } against the running app and record the results, following your test case guide, ${TEST_GUIDE} ("Recording results"), with the cases file ${CASES} and the output base ${TEST_BASE}. Run them ${
       plan.hasUi
         ? "in a headless browser: the project's E2E runner (such as Playwright) or a browser tool you have"
         : 'through its API or CLI'
@@ -467,6 +481,20 @@ Change no application code. Return the result of every case, by its ID.${note ? 
     { label: 'qa:e2e', phase: 'Build', agentType: 'levi-qa', schema: E2E },
   )
 }
+
+// The result of a finished run. `notRun` lists the test cases that were not run in a browser.
+const finish = (rounds, review, notRun) => ({
+  status: 'done',
+  rounds,
+  tests: tests.files,
+  testCommand: tests.testCommand,
+  scenarios: { files: SCENARIO_FILES, count: scenarios.scenarioCount },
+  browserTests: BROWSER,
+  browserScope: BROWSER_SCOPE || undefined,
+  notRun,
+  review: review.summary,
+  suggestions: review.findings.filter((f) => f.severity === 'suggestion'),
+})
 
 phase('Build')
 let pending = null
@@ -500,27 +528,19 @@ Check the change against the spec, ${TASKS} and the designs: correctness, securi
     continue
   }
 
-  // The review approved: QA runs the scenarios end to end.
-  // Changes to the test cases by anyone but QA are undone before QA runs them; QA's own results are kept after.
+  // The review approved. Changes to the test cases by anyone but QA are undone, with browser tests on or off.
   const restored = await restoreScenarios()
   if (restored && restored.exitCode !== 0) log('the test cases had been changed outside QA and were restored')
+  if (!BROWSER) return finish(round, review, CASE_IDS)
+
+  // Browser tests on: QA runs the scenarios end to end; QA's own results are kept after.
   const run = await e2e()
   if (!run) return { status: 'blocked', stage: 'e2e', detail: 'the E2E run did not complete' }
   await snapshotScenarios()
-  const caseIds = Array.from({ length: scenarios.scenarioCount }, (_, i) => `TC-${FEATURE_ID}-${String(i + 1).padStart(3, '0')}`)
+  const skipped = new Set(BROWSER_SCOPE ? (run.skipped || []).filter((id) => CASE_IDS.includes(id)) : [])
   const passed = new Set(run.results.filter((r) => r.result === 'PASS').map((r) => r.id))
-  const failing = caseIds.filter((id) => !passed.has(id))
-  if (!failing.length) {
-    return {
-      status: 'done',
-      rounds: round,
-      tests: tests.files,
-      testCommand: tests.testCommand,
-      scenarios: { files: SCENARIO_FILES, count: scenarios.scenarioCount },
-      review: review.summary,
-      suggestions: review.findings.filter((f) => f.severity === 'suggestion'),
-    }
-  }
+  const failing = CASE_IDS.filter((id) => !skipped.has(id) && !passed.has(id))
+  if (!failing.length) return finish(round, review, [...skipped])
   const evidence = failing.map((id) => {
     const r = run.results.find((x) => x.id === id)
     return `${id}: ${r ? r.evidence : 'not run'}`

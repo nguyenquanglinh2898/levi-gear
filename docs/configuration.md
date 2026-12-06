@@ -45,7 +45,7 @@ Configs from early versions listed files as an array without hashes. They still 
 
 Codex reads the corresponding entry point and usecases from `.agents/skills/`.
 
-A skill folder holds the usecase's `SKILL.md` plus everything else in the usecase folder except `agents/` (references, scripts). Every skill folder also gets `scripts/quota-check.mjs`, the quota guard helper described in [Unattended runs](unattended-runs.md).
+A usecase skill folder holds its `SKILL.md`, references and scripts. Claude Code also gets `scripts/quota-check.mjs` for the [quota guard](unattended-runs.md). Codex gets `scripts/codex-checkpoint.mjs` for [checkpoint recovery](codex.md) and follows the manual steps in `SKILL.md`.
 
 ### Subagents
 
@@ -63,18 +63,21 @@ This is why the entry point reads a usecase's `SKILL.md` by path rather than cal
 
 ## How agent fields are converted
 
-Usecase and team agent source files use a small neutral format. The installer converts it to Claude Code frontmatter.
+Usecase and team agent source files use a small neutral format. The installer converts it to Claude Code frontmatter or Codex TOML.
 
-| Field | Values | Claude Code |
-|---|---|---|
-| `tools` | `read`, `edit`, `execute`, `web`; omit for the defaults | `Read, Grep, Glob` / `Edit, Write` / `Bash` / `WebFetch, WebSearch` |
-| `model` | `strong`, `standard`, `fast`; omit to inherit | `opus` / `sonnet` / `haiku` |
+| Field | Values | Claude Code | Codex |
+|---|---|---|---|
+| `tools` | `read`, `edit`, `execute`, `web`; omit for the defaults | `Read, Grep, Glob` / `Edit, Write` / `Bash` / `WebFetch, WebSearch` | Uses the Codex tool configuration |
+| `model` | `strong`, `standard`, `fast`; omit to inherit | `opus` / `sonnet` / `haiku` | Omitted. The agent inherits the Codex model |
+| `effort` | `low`, `medium`, `high`, `xhigh`, `max`; omit to inherit | `effort:` as is | `model_reasoning_effort` (`max` maps to `xhigh`) |
 
-An explicit `tools` list also cuts off MCP tools. That is why `levi-developer` and `levi-qa` leave `tools` out: they may need a browser or other MCP servers.
+In Claude Code, an explicit `tools` list also cuts off MCP tools. That is why `levi-developer` and `levi-qa` leave `tools` out: they may need a browser or other MCP servers.
+
+The default effort is `xhigh` for `levi-pm` and `levi-teamlead`, `high` for `levi-developer`, and `medium` for `levi-designer` and `levi-qa`. Claude Code uses the `strong` tier for the first three roles and `standard` for the other two. When QA writes or revises test cases, or the designer draws or corrects a design without an approved basis, both targets request `high` effort for that call. Claude Code also requests the `strong` tier. Codex sets only `reasoning_effort` and inherits the model.
 
 ## Leftovers from earlier versions
 
-Earlier versions could also install for Codex and GitHub Copilot, into `.agents/skills/`, `.codex/agents/` and `.github/agents/`. The next `levi update` removes those files when you did not edit them and keeps (and reports) the ones you did.
+Earlier versions could also install for GitHub Copilot. `levi update` removes obsolete tracked files for targets outside the current install, including legacy Codex files in a Claude-only install. It keeps and reports files you edited.
 
 ## Work folders
 

@@ -164,7 +164,7 @@ Never change an expected result to match what the product does. When you think t
 
 ## Recording results
 
-When you run the cases (end to end, in a headless browser through the project's E2E runner or a browser tool, or through the API or CLI when there is no UI):
+Run the cases only when the prompt asks you to: browser tests are optional, and when the user turned them off the cases stay without a result. When you run them (end to end, in a headless browser through the project's E2E runner or a browser tool, or through the API or CLI when there is no UI):
 
 1. Follow each case's preconditions and steps as written, and compare with its expected result.
 2. In the cases file, give each case you ran `"status": "PASS"` or `"status": "FAIL"`, and `"evidence"`: what you observed (for FAIL, the actual result against the expected one, and the error). A case you could not run is FAIL, with the reason: untested is not passed.

@@ -58,7 +58,7 @@ Every install includes the team agents from `agents/`. Usecases delegate to them
 | `levi-teamlead` | Designs the architecture and picks the technology; designs the database schema and migrations; sets structure, conventions and API contracts; breaks work into tasks with estimates; reviews code (security by OWASP Top 10, performance and correctness) with a fix for every finding; owns CI/CD | `architecture.md`, `tasks.md`, `review.md`, schema, migrations, CI/CD and deployment config | `brainstorming`, `create-feature`, `fix-bug`, `code-review` |
 | `levi-developer` | Implements tasks as designed; investigates and fixes bugs at the root cause; writes unit and integration tests; runs build, lint and tests before handing off | Application code, unit and integration tests, technical docs of the code | `create-feature`, `fix-bug` |
 | `levi-designer` | Maps user flows and wireframes; draws screens in SVG and HTML prototypes; defines design tokens and every state; covers responsive behavior and accessibility; writes handoff notes | `docs/designs/` | `design`, `create-feature` (for UI work) |
-| `levi-qa` | Writes test plans and test cases from the spec, without reading the code, as Markdown and Excel (only QA changes them); runs E2E tests in a headless browser; writes E2E and acceptance tests; reports bugs and gives the go or no-go | `test-plan.md`, `docs/tests/`, `test-report.md`, E2E and acceptance tests | `create-feature`, `fix-bug`, `generate-test-scenarios` |
+| `levi-qa` | Writes test plans and test cases from the spec, without reading the code, as Markdown and Excel (only QA changes them); runs E2E tests in a headless browser when you choose to; writes E2E and acceptance tests; reports bugs and gives the go or no-go | `test-plan.md`, `docs/tests/`, `test-report.md`, E2E and acceptance tests | `create-feature`, `fix-bug`, `generate-test-scenarios` |
 
 Each agent does only its own role's work and writes only the files it owns; work for another role is handed off. The full role descriptions are in [docs/team.md](docs/team.md).
 
@@ -106,15 +106,16 @@ agents/<role>.md        # team agents shared by all usecases; frontmatter name: 
 agents/_*.md            # partials appended to every team agent
 ```
 
-Agent frontmatter (usecase and team agents alike):
+Agent frontmatter applies to both usecase and team agents.
 
-| Field | Values | Claude Code |
-|---|---|---|
-| `name`, `description` | required | as is |
-| `tools` | comma list of `read`, `edit`, `execute`, `web`; omit for the defaults | `Read, Grep, Glob` / `Edit, Write` / `Bash` / `WebFetch, WebSearch` |
-| `model` | `strong`, `standard`, `fast`; omit to inherit | `opus` / `sonnet` / `haiku` |
+| Field | Values | Claude Code | Codex |
+|---|---|---|---|
+| `name`, `description` | required | as is | `name`, `description` with a delegation note |
+| `tools` | comma list of `read`, `edit`, `execute`, `web`; omit for the defaults | `Read, Grep, Glob` / `Edit, Write` / `Bash` / `WebFetch, WebSearch` | Uses the Codex tool configuration |
+| `model` | `strong`, `standard`, `fast`; omit to inherit | `opus` / `sonnet` / `haiku` | Omitted. The agent inherits the Codex model |
+| `effort` | `low`, `medium`, `high`, `xhigh`, `max`; omit to inherit | `effort:` as is | `model_reasoning_effort` (`max` maps to `xhigh`) |
 
-An explicit `tools` list also cuts off MCP tools, so leave it out for agents that need a browser or other MCP servers.
+In Claude Code, an explicit `tools` list also cuts off MCP tools, so leave it out for agents that need a browser or other MCP servers.
 
 - Every usecase is manual-only: the installer sets `disable-model-invocation: true` in the installed `SKILL.md`, so Claude Code never triggers it by itself.
 - The `description` in `SKILL.md` is what the `levi` entry point reads to choose between usecases, so state precisely what the usecase does and which requests it fits. English is fine; requests in other languages are matched by meaning.

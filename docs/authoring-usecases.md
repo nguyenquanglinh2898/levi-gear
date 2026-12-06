@@ -67,6 +67,7 @@ Both usecase agents and team agents use this frontmatter:
 | `description` | yes | What the agent does and when it is used |
 | `tools` | no | Comma list of `read`, `edit`, `execute`, `web`. Omit for the defaults |
 | `model` | no | `strong`, `standard` or `fast`. Omit to inherit |
+| `effort` | no | `low`, `medium`, `high`, `xhigh` or `max`. Omit to inherit |
 
 How these map to Claude Code: see [Configuration and file layout](configuration.md#how-agent-fields-are-converted).
 
@@ -76,7 +77,7 @@ Rules:
 - The installer appends a note to every subagent description so Claude Code delegates to it only through its usecase.
 - A usecase id must not reuse a team role name (`pm`, `teamlead`, `developer`, `designer`, `qa`): `levi-<id>` would name both a skill and an agent.
 - Agent names must be unique across the whole kit.
-- `usecases/_run-rules.md` is not a usecase: it holds the run rules (ask everything first, pick instead of ask, quota guard) that the installer appends to every installed `SKILL.md`, and the installer adds `scripts/quota-check.mjs` to every skill folder for the quota guard. Do not restate those rules in a usecase; when a step asks the user, say what the question is and let the rules decide when it is asked. See [Unattended runs](unattended-runs.md).
+- `usecases/_run-rules.md` is not a usecase: it holds the run rules (ask everything first, pick instead of ask, quota guard) that the installer appends to every installed `SKILL.md`, and the installer adds `scripts/quota-check.mjs` to every skill folder for the quota guard. Do not restate those rules in a usecase (that includes the browser-tests question: a usecase with a browser step names the step and passes `browserTests` on, and the rules say how it is asked); when a step asks the user, say what the question is and let the rules decide when it is asked. See [Unattended runs](unattended-runs.md).
 - Files in `agents/` whose names start with `_` are not agents. They are appended to every team agent. `_team-protocol.md` is one.
 
 ## Delegating to the team

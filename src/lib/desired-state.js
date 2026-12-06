@@ -95,12 +95,20 @@ function build(kit, ids, targets = ['claude']) {
           skill = skill.replace(/Continue in the same session with `resumeFromRunId` and a higher `maxRounds`\./g, 'Continue from the saved work folder and increase the round limit.');
           skill = skill.replace(/Claude Code runs `workflow\.js`\./g, 'Run the documented steps with fresh Codex subagents.');
           skill = skill.replace(/The steps (?:the Workflow|`workflow\.js`) runs, and the ones you run when there is no Workflow tool\./g, 'Run the following steps in order.');
-          const rules = kit.runRules.split('### Quota guard')[0];
-          content = joinSections(skill, rules, `### Codex checkpoint and recovery\n\nBefore doing work, create a unique run folder docs/levi-runs/<slug>-<unique-id>/ and use scripts/codex-checkpoint.mjs from this skill directory. Prepare a JSON file with {"usecase":"${id}","request":"<user request>"}, then run \`node <skill-dir>/scripts/codex-checkpoint.mjs init <run-folder>/checkpoint.json < <json-file>\`. Do not include secrets. Record the checkpoint path for the user.\n\nBefore starting each numbered stage, and after each stage or build/review round, prepare JSON with status (running, blocked, waiting_user, or complete), stage, summary, and next (the exact next action, including artifact and lock paths), then run \`node <skill-dir>/scripts/codex-checkpoint.mjs save <run-folder>/checkpoint.json < <json-file>\`. Never mark a stage complete before validating its artifacts. Preserve work, test locks and checkpoint when interrupted, blocked or waiting. On an explicit request to resume, read the checkpoint, the work folder and current git state, verify the locked tests before making changes, and continue at the recorded action without repeating completed stages. If the state is ambiguous, report it and ask rather than guessing. Only mark complete after all gates and reports succeed. Remove temporary JSON input files; keep the checkpoint. If required subagents or tools are unavailable, record blocked and report it. Automatic quota resume is not available through this skill; report this limitation.`);
-        }
-        if (rel === 'SKILL.md') content = content.replace('status (running, blocked, waiting_user, or complete)', 'status (running, interrupted, blocked, waiting_user, or complete)').replace('Automatic quota resume is not available through this skill; report this limitation.', '');
-        if (rel === 'SKILL.md' && id === 'code-review') {
-          content = content.replace('docs/levi-runs/<slug>-<unique-id>/', 'a unique directory in the operating system temporary directory, outside the project');
+          skill = skill.replaceAll('model `opus` and effort `high`', '`"reasoning_effort": "high"` and `"fork_turns": "none"` on `spawn_agent`');
+          skill = skill.replace('default model and effort of `levi-designer` (set in its agent file) are', 'default reasoning effort in the `levi-designer` agent file is');
+          skill = skill.replaceAll('Model and effort', 'Reasoning effort').replaceAll(/model (?:and|or) effort/g, 'reasoning effort');
+          const rules = kit.runRules.split('### Quota guard')[0]
+            .replace('among the opening answers of the handoff report', 'in the checkpoint summary for the opening round');
+          const runFolder = id === 'code-review'
+            ? 'a unique directory in the operating system temporary directory, outside the project'
+            : 'a unique run folder docs/levi-runs/<slug>-<unique-id>/';
+          content = joinSections(skill, rules, '### Codex checkpoint and recovery',
+            `Before doing work, create ${runFolder} and use scripts/codex-checkpoint.mjs from this skill directory. Prepare a JSON file with {"usecase":"${id}","request":"<user request>"}, then run \`node <skill-dir>/scripts/codex-checkpoint.mjs init <run-folder>/checkpoint.json < <json-file>\`. Do not include secrets. Record the checkpoint path for the user.`,
+            'Before starting each numbered stage, and after each stage or build/review round, prepare JSON with status (running, interrupted, blocked, waiting_user, or complete), stage, summary, and next (the exact next action, including artifact and lock paths), then run `node <skill-dir>/scripts/codex-checkpoint.mjs save <run-folder>/checkpoint.json < <json-file>`. Never mark a stage complete before validating its artifacts. Preserve work, test locks and checkpoint when interrupted, blocked or waiting.',
+            'As soon as the user answers the opening questions, save the non-secret answers and the work folder path in the checkpoint summary. For a usecase with browser tests, also record the choice and any scope in `docs/levi/<slug>/choices/user-browser-tests.md` at that point.',
+            'On resume, read the checkpoint history, the work folder and the entries in `docs/levi/<slug>/choices/` for this run when present. Use `user-browser-tests.md` to restore `browserTests` and the exact wording of any `browserScope`. Reuse the opening answers without asking those questions again. Check the current git state, verify the locked tests before making changes, and continue at the recorded action without repeating completed stages. If the state is ambiguous, report it and ask rather than guessing.',
+            'Only mark complete after all gates and reports succeed. Remove temporary JSON input files and keep the checkpoint. If required subagents or tools are unavailable, record blocked and report it.');
         }
         if (rel === 'SKILL.md') content += '\nA running stage is not evidence that its subagent completed. On resume, first establish that the previous coordinator is no longer active. If an earlier run stopped with status running, record status interrupted; report that the cause is unknown unless there is direct evidence. Check whether every required artifact exists and was validated. If not, rerun that stage with the appropriate fresh subagent before advancing, while preserving existing user files and test locks. Never infer success from a scheduled next action. Before dispatching a subagent, checkpoint that the stage is in progress and name the subagent and its expected artifacts; only checkpoint the next stage after it finishes and its results are validated. While waiting, check the agent status with the available collaboration tools, distinguish still running from failed, and report meaningful progress. If an agent fails or cannot complete, save the error and the recovery action as blocked; do not assume success. Never start a second coordinator while the original is still active.\n';
         if (rel === 'SKILL.md') content += '\nWhen cleaning up workflow-owned binary files such as XLSX snapshots, use a filesystem command appropriate for the platform; text patch tools cannot delete binary files. Delete only paths the workflow owns and only after the relevant gates have passed.\n';
@@ -129,7 +137,13 @@ function build(kit, ids, targets = ['claude']) {
 }
 
 function codexAgent(agent) {
-  return `name = ${JSON.stringify(agent.name)}\ndescription = ${JSON.stringify(`${agent.description} Only use when a levi workflow delegates to this agent.`)}\ndeveloper_instructions = ${JSON.stringify(agent.body.trim())}\n`;
+  const fields = [
+    `name = ${JSON.stringify(agent.name)}`,
+    `description = ${JSON.stringify(`${agent.description} Only use when a levi workflow delegates to this agent.`)}`,
+  ];
+  if (agent.effort) fields.push(`model_reasoning_effort = "${agent.effort === 'max' ? 'xhigh' : agent.effort}"`);
+  fields.push(`developer_instructions = ${JSON.stringify(agent.body.trim())}`);
+  return fields.join('\n') + '\n';
 }
 
 module.exports = { build, usecaseGroup };

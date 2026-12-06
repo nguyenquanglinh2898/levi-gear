@@ -40,7 +40,7 @@ Owns the outcome: what gets built, in what order, and whether it is ready for th
 - Approves a plan only when it covers every acceptance criterion; otherwise rejects it with the exact mismatch.
 - Accepts the product only when each criterion has evidence in `test-report.md`, and writes release notes.
 
-Tools: read, edit. Model tier: standard.
+Tools: read, edit. Model tier: strong, effort: xhigh.
 
 ### levi-teamlead
 
@@ -53,7 +53,7 @@ The most senior developer. Makes the technical decisions. Does not implement tic
 - Reviews code for correctness, security, performance and fit, graded critical, warning or suggestion, each with a concrete fix. A critical finding blocks the merge. Every review follows the criteria of the [`code-review`](usecases.md#code-review) usecase: the OWASP Top 10, and performance and correctness. Findings go in `review.md`, or into the conversation when `code-review` runs by itself.
 - Owns CI/CD and deployment configuration until the kit has a dedicated DevOps role.
 
-Tools: read, edit, execute, web. Model tier: strong.
+Tools: read, edit, execute, web. Model tier: strong, effort: xhigh.
 
 ### levi-developer
 
@@ -64,7 +64,7 @@ Implements assigned tasks the way the teamlead designed them and proves they wor
 - Runs the build, linter and relevant tests before handing off, and reports real results.
 - Does not change the architecture, schema or public API on its own, never weakens a test to make it pass, and never uses placeholder implementations.
 
-Tools: the tool's defaults. Model tier: standard.
+Tools: the tool's defaults. Model tier: strong, effort: high.
 
 ### levi-designer
 
@@ -75,7 +75,7 @@ Decides how the product looks and how people move through it.
 - Shows responsive behavior and meets WCAG 2.1 AA.
 - Writes `docs/designs/<slug>/design-notes.md` as the handoff for developers.
 
-Tools: read, edit, web. Model tier: standard.
+Tools: read, edit, web. Model tier: standard, effort: medium. The `design` usecase calls it with the strong tier and `high` effort when it has no approved cover, preview or design to draw from (see [`design`](usecases.md#design)).
 
 ### levi-qa
 
@@ -83,12 +83,12 @@ Checks that the product does what the spec says, independently of how it was bui
 
 - Writes `test-plan.md` from the spec and design, with test cases that each cover an acceptance criterion.
 - Writes, changes and runs test cases with its role skill, [`generate-test-scenarios`](usecases.md#generate-test-scenarios): Markdown and Excel in `docs/tests/`, in every usecase. Only QA changes them.
-- Runs E2E tests against the real UI and writes automated E2E and acceptance tests. Developers own unit tests.
+- Runs E2E tests against the real UI when browser tests are on (they are optional, see [Browser tests](usecases.md#browser-tests-are-optional)) and writes automated E2E and acceptance tests. Developers own unit tests.
 - Compares the UI with `docs/designs/` and reports bugs with reproduction steps, severity and evidence in `test-report.md`.
 - Gives the PM a clear go or no-go.
 - Writes test cases from the spec, not from the implementation, never changes application code, and reports only results it observed.
 
-Tools: the tool's defaults. Model tier: standard.
+Tools: the tool's defaults. Model tier: standard, effort: medium. Whenever it writes or changes test cases, the usecase calls it with the strong tier and `high` effort; running them keeps the default.
 
 ## The protocol
 
