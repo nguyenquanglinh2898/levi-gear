@@ -55,7 +55,7 @@ A feature is one spec file, or one folder of spec files, under `docs/specs/` (se
    - *`docs/tests/<base>.md` or `.xlsx` already exists:* replace it, or write a new version with a date suffix, `<base>-YYYYMMDD` (today's date; if that exists too, add `-2`, `-3`, ...).
 
    In the same message, before the questions, tell the user every missing spec. If no feature is left to generate, say so and stop. Skip the questions when none applies.
-4. **Analyze.** Call `levi-qa` once per feature (in parallel when the tool allows), with this prompt filled in:
+4. **Analyze.** Call `levi-qa`, with model `opus` and effort `high`, once per feature (in parallel when the tool allows), with this prompt filled in:
 
    ```text
    Analysis pass for feature <FeatureID>: <feature name or slug>.
@@ -69,7 +69,7 @@ A feature is one spec file, or one folder of spec files, under `docs/specs/` (se
    ```
 
 5. **Report what is missing, up front.** Before any case is written, tell the user in one message, per feature: `Generate: no` with what the spec lacks (that feature is skipped), and for the others the Missing line and the number of ambiguities found. Then go on; this is information, not a question. If every feature is `Generate: no`, delete the scratch folder and stop.
-6. **Generate.** For every feature with `Generate: yes`, call `levi-qa` (in parallel when the tool allows):
+6. **Generate.** For every feature with `Generate: yes`, call `levi-qa`, with model `opus` and effort `high` (in parallel when the tool allows):
 
    ```text
    Generation pass for feature <FeatureID>: <feature name or slug>.
@@ -85,7 +85,7 @@ A feature is one spec file, or one folder of spec files, under `docs/specs/` (se
    Report the case count and every ambiguity that remains.
    ```
 
-7. **Verify.** For each feature, run `node <this skill's folder>/scripts/render-test-cases.mjs check docs/levi/test-cases/<FeatureID>.json` and check that `docs/tests/<base>.md` and `docs/tests/<base>.xlsx` exist. If the check fails or a file is missing, send QA the errors once to fix and render again. If it still fails, report the feature as not done, with the errors.
+7. **Verify.** For each feature, run `node <this skill's folder>/scripts/render-test-cases.mjs check docs/levi/test-cases/<FeatureID>.json` and check that `docs/tests/<base>.md` and `docs/tests/<base>.xlsx` exist. If the check fails or a file is missing, send QA the errors once to fix and render again (again with model `opus` and effort `high`). If it still fails, report the feature as not done, with the errors.
 8. **Clean up.** Delete `docs/levi/test-cases/`, and `docs/levi` if that is empty. Delete only after step 7.
 9. **Report.** A short summary, in the language of the request:
    - per feature: the number of cases (by priority), the two file paths, and the spec it came from;
@@ -94,4 +94,4 @@ A feature is one spec file, or one folder of spec files, under `docs/specs/` (se
 
    If QA was BLOCKED or needed context, say what it needs.
 
-Without a parallel subagent feature, run the QA calls of steps 4 and 6 one after another; the steps are the same.
+Every call to `levi-qa` here writes or changes test cases, so all of them use model `opus` and effort `high`. Without a parallel subagent feature, run the QA calls of steps 4 and 6 one after another; the steps are the same.

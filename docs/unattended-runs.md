@@ -6,6 +6,8 @@ You are often not at the keyboard while a usecase runs. Every usecase follows th
 
 A run starts with a cheap discovery pass: it reads the request, the matching specs, plans and designs and the project, and calls the agents that only frame or analyze. From that it builds the whole list of what is missing, unclear or contradictory, which existing spec, plan or design to reuse, and every step that cannot be undone or that others can see (deleting, publishing, pushing, deploying, spending money). It asks all of it in **one round**, then tells you that the run now continues on its own.
 
+One question is always part of that round for the usecases that have a browser test step (`create-feature`, `fix-bug`): whether to run browser tests. It is asked even when nothing else needs asking, and the answer is recorded in `choices/` and the handoff report, so a resumed run does not ask it again. See [Browser tests are optional](usecases.md#browser-tests-are-optional).
+
 After that round it does not ask again. A question that comes up later is parked: everything that does not depend on it goes on, and the parked questions come back together at the end, with the assumption used meanwhile.
 
 It asks only about facts only you know, scope and acceptance criteria, irreversible or visible actions, and picks where a wrong guess would waste a large part of the work. Everything else is a choice.

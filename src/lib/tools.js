@@ -10,8 +10,8 @@ function agentDescription(agent) {
   return `${text} Used only when ${by} delegates to it; never select it for other requests.`;
 }
 
-// Tool-neutral capabilities and model tiers (see agents.js), mapped to Claude Code. Omitting
-// `tools` keeps the defaults, including MCP servers, which an explicit list would cut off.
+// Tool-neutral capabilities and model tiers (see agents.js), mapped to Claude Code. `effort` is passed as is.
+// Omitting `tools` keeps the defaults, including MCP servers, which an explicit list would cut off.
 const CLAUDE_TOOLS = { read: ['Read', 'Grep', 'Glob'], edit: ['Edit', 'Write'], execute: ['Bash'], web: ['WebFetch', 'WebSearch'] };
 const CLAUDE_MODELS = { strong: 'opus', standard: 'sonnet', fast: 'haiku' };
 
@@ -19,6 +19,7 @@ function renderAgent(agent) {
   const extra = [];
   if (agent.tools) extra.push(`tools: ${agent.tools.flatMap((t) => CLAUDE_TOOLS[t]).join(', ')}`);
   if (agent.model) extra.push(`model: ${CLAUDE_MODELS[agent.model]}`);
+  if (agent.effort) extra.push(`effort: ${agent.effort}`);
   return ['---', `name: ${agent.name}`, `description: ${JSON.stringify(agentDescription(agent))}`, ...extra, '---', '', agent.body.trim(), ''].join('\n');
 }
 

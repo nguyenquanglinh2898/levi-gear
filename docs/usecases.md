@@ -7,14 +7,23 @@ A usecase is a self-contained workflow, installed as a skill named `levi-<id>`. 
 | [`brainstorming`](#brainstorming) | Turns a problem or idea into an execution plan: small tasks, an owning agent and an hour estimate for each |
 | [`spec-writing`](#spec-writing) | Writes or updates a spec with the PM: it asks about everything unclear first and writes only what you confirmed |
 | [`design`](#design) | Draws SVG designs with the Designer from a text description, images or videos you upload, or both |
-| [`create-feature`](#create-feature) | Builds a feature spec first and test first: the tests from the spec are locked, QA's test cases are QA's alone, and the code is fixed until the tests pass, the teamlead approves, and every test case passes end to end |
-| [`fix-bug`](#fix-bug) | Fixes a bug in merged code: the developer clarifies it with you, then fixes it test first while QA writes scenarios; the teamlead reviews and QA tests end to end until everything passes |
+| [`create-feature`](#create-feature) | Builds a feature spec first and test first: the tests from the spec are locked, QA's test cases are QA's alone, and the code is fixed until the tests pass, the teamlead approves, and, if you choose browser tests, every test case passes end to end |
+| [`fix-bug`](#fix-bug) | Fixes a bug in merged code: the developer clarifies it with you, then fixes it test first while QA writes scenarios; the teamlead reviews and, if you choose browser tests, QA tests end to end until everything passes |
 | [`code-review`](#code-review) | The teamlead reviews a pull request, a branch, commits, files or your uncommitted changes for security (OWASP Top 10), performance and correctness, and suggests a fix for every finding. Nothing is changed |
 | [`generate-test-scenarios`](#generate-test-scenarios) | QA writes screen-level test cases from the feature specs alone, as Markdown and an Excel sheet in `docs/tests/`, and lists where the spec is unclear. Specs are never changed |
 
 Four of them are also the skills of team roles, and are installed with every install: `spec-writing` (PM), `design` (designer), `code-review` (teamlead) and `generate-test-scenarios` (QA). See [Role skills](team.md#role-skills).
 
 To write your own, see [Authoring usecases](authoring-usecases.md).
+
+## Browser tests are optional
+
+Running test cases in a headless browser is slow, so `create-feature` and `fix-bug` ask you once, in the first round of questions of the run (with the other opening questions, or alone when there are none), whether to run them:
+
+- **Do not run browser tests** (recommended): much faster. Unit and integration tests (without any test that opens a browser, in the new tests and in the suite the gate runs) and the code review still run, and QA still writes the test cases so you can run them later. The test cases stay in `docs/tests/` without a result.
+- **Run the full E2E suite**: after the review approves, QA runs every test case in a headless browser (through the API or CLI when there is no UI) and failures go back to the developer.
+
+You can also answer in your own words, for example to run only some cases; the run follows that and reports the others as not run. When the question is skipped because your request already says what you want, that is used. The answer is kept in `docs/levi/<slug>/choices/user-browser-tests.md` and in the handoff report, so a resumed run never asks again, and the final report says "Browser tests: not run (the user chose this)" with the list of test cases that were not run. A usecase's workflow receives the answer as `browserTests` (`true` or `false`; missing means `false`) and, for a limited run, `browserScope`. The render check of `design` is not a test and is not affected.
 
 ## brainstorming
 
@@ -208,9 +217,9 @@ docs/designs/login-screen/
 | 1. Intake | workflow | Reads your text and attachments, derives the slug. With neither text nor attachment it asks what to design. |
 | 2. Find the context | workflow | Looks in `docs/designs/` for an existing design to update, and in `docs/specs/` for a spec to use as read-only context. |
 | 3. Prepare the references | workflow | Images with a path are passed as they are. An image that exists only in the conversation is written down as a plain description. A video is turned into up to 12 key frames with ffmpeg. |
-| 4. Draw | `levi-designer` | Decides the list of files, then draws them from the references, keeping one visual language across all of them. |
+| 4. Draw | `levi-designer` | Decides the list of files, then draws them from the references, keeping one visual language across all of them. With an approved basis (a recreate image, cover or mockup, an HTML preview, or an existing design you named or confirmed) it runs with its default settings; without one it runs with the strong tier and `high` effort. |
 | 5. Check | workflow | Runs a checker that rejects invalid SVG, raster images, external references and scripts, and renders each file to a PNG when a renderer is installed (`rsvg-convert`, `inkscape` or headless Chrome) to look for cut-off or overlapping content and for differences from the reference. |
-| 6. Fix | `levi-designer` | One pass on the problems found. There is no second pass; what is still wrong is reported. |
+| 6. Fix | `levi-designer` | One pass on the problems found, with the same model and effort as step 4. There is no second pass; what is still wrong is reported. |
 | 7. Ask you | workflow | Asks the designer's questions in one round, only those that change the design. Without questions, assumptions go into the report. |
 | 8. Clean up and report | workflow | Deletes frames, descriptions and renders. Tells you the files, assumptions and what could not be reproduced. |
 
@@ -244,7 +253,7 @@ Installing it also installs `spec-writing`, `brainstorming`, `design`, `code-rev
 
 - The feature's code (and migrations, when it needs them), left uncommitted in your working tree.
 - Unit and feature tests in the folders your test framework uses, covering every acceptance criterion of the spec.
-- `docs/tests/<base>.md` and `.xlsx`: the test cases, in the [`generate-test-scenarios`](#generate-test-scenarios) format (IDs `TC-<FeatureID>-001` and up), each with the criteria it covers and its `PASS` or `FAIL` result with evidence from the end-to-end run.
+- `docs/tests/<base>.md` and `.xlsx`: the test cases, in the [`generate-test-scenarios`](#generate-test-scenarios) format (IDs `TC-<FeatureID>-001` and up), each with the criteria it covers and, when browser tests ran, its `PASS` or `FAIL` result with evidence from the end-to-end run.
 - The spec, brainstorming plan and designs, when they had to be created.
 
 ### How it works
@@ -263,12 +272,12 @@ Installing it also installs `spec-writing`, `brainstorming`, `design`, `code-rev
 |---|---|---|
 | 4. Execution plan | `levi-teamlead` | Fixes the interfaces tests and code share, the test framework and commands, how to start the app, the test groups (covering every criterion) and the implementation batches. |
 | 5. Tests | `levi-developer`, reviewed by `levi-teamlead` | Unit and feature tests, written from the spec in parallel groups. They run once before any code exists (they should fail), then a fresh teamlead reviews them against the spec until it approves. |
-| 5. Test cases | `levi-qa`, reviewed by `levi-pm` | Written from the spec at the same time, without reading code or tests, with QA's test case guide. A fresh PM reviews them against the spec until it approves. |
+| 5. Test cases | `levi-qa` (strong tier, `high` effort), reviewed by `levi-pm` | Written from the spec at the same time, without reading code or tests, with QA's test case guide. A fresh PM reviews them against the spec until it approves. |
 | 6. Lock | workflow | Copies and hashes the tests, and snapshots the test cases. From here on they are the definition of done. |
 | 7. Build | `levi-developer`, `levi-teamlead` | Implements the batches, tasks of a batch in parallel. |
 | 8. Gate | workflow | Restores any locked file that was changed, runs the new tests and the whole suite. A failure goes back to the developer. |
 | 9. Review | `levi-teamlead` | Once the tests pass, reviews the change against the spec. Critical and warning findings go back to their owner. |
-| 10. E2E | `levi-qa` | After the review approves, undoes any change made to the test cases outside QA, starts the app and runs every case in a headless browser (through the API or CLI when there is no UI), recording PASS or FAIL. Failing cases go back to the developer, and steps 7 to 10 repeat until the review approves and every case passes. |
+| 10. E2E | `levi-qa` | Only when you chose browser tests. After the review approves, undoes any change made to the test cases outside QA, starts the app and runs every case in a headless browser (through the API or CLI when there is no UI), recording PASS or FAIL. Failing cases go back to the developer, and steps 7 to 10 repeat until the review approves and every case passes. Without browser tests, the run is done when the review approves. |
 
 ### Tests are locked, test cases are QA's
 
@@ -285,7 +294,7 @@ The developer's tests and QA's test cases are checked against the spec by a fres
 ### Requirements
 
 - A test framework the developer can run from the command line; if the project has none, the teamlead picks one and the developer sets it up.
-- For E2E on a UI: the project's E2E runner (such as Playwright) or a browser tool the QA agent can use, and an app that starts locally.
+- For E2E on a UI, only when you choose browser tests: the project's E2E runner (such as Playwright) or a browser tool the QA agent can use, and an app that starts locally.
 
 ### Scratch files
 
@@ -297,7 +306,7 @@ The developer's tests and QA's test cases are checked against the spec by a fres
 /levi-fix-bug <what goes wrong, how to reproduce it, and screenshots or logs if you have them>
 ```
 
-Fix a bug with the team. The developer first lists what is unclear and you confirm it; then the developer investigates and fixes it test first while QA writes the test cases, the teamlead reviews every fix, and QA tests it end to end. Tests and test cases are never changed to make them pass.
+Fix a bug with the team. The developer first lists what is unclear and you confirm it; then the developer investigates and fixes it test first while QA writes the test cases, the teamlead reviews every fix, and, if you choose browser tests, QA tests it end to end. Tests and test cases are never changed to make them pass.
 
 Fits requests such as "fix this bug", "X is broken" and "X shows the wrong value".
 
@@ -311,7 +320,7 @@ A bug is a defect in feature code that is already **merged into the base branch*
 
 - The fix, left uncommitted in your working tree.
 - Unit and feature tests that failed on the bug and pass now: new ones, or the existing ones when they already covered it.
-- `docs/tests/bugs/<slug>.md` and `.xlsx`: the bug's test cases (IDs `TC-BUG-<SLUG>-001` and up), the first following the steps of your report, each with its `PASS` or `FAIL` result.
+- `docs/tests/bugs/<slug>.md` and `.xlsx`: the bug's test cases (IDs `TC-BUG-<SLUG>-001` and up), the first following the steps of your report, each with its `PASS` or `FAIL` result when browser tests ran.
 
 ### How it works
 
@@ -326,12 +335,12 @@ A bug is a defect in feature code that is already **merged into the base branch*
 
 | Step | Who | What happens |
 |---|---|---|
-| 3. Test cases | `levi-qa` | At the same time as step 4, without reading code: writes the test cases with its test case guide; they are snapshotted at once. Then waits for the review to approve. |
+| 3. Test cases | `levi-qa` (strong tier, `high` effort) | At the same time as step 4, without reading code: writes the test cases with its test case guide; they are snapshotted at once. Then waits for the review to approve. |
 | 4. Investigate, test first | `levi-developer` | Finds the root cause and makes sure unit and feature tests fail because of the bug: existing ones if they cover it, otherwise new ones. |
 | 5. Merge check and lock | workflow | `git blame` on the root-cause lines (unmerged code stops the run), then the tests that cover the bug are locked. |
 | 6. Fix | `levi-developer` | Fixes the root cause until the bug's tests and the whole suite pass. |
 | 7. Review | `levi-teamlead` | Reviews the fix. Critical and warning findings go back to the developer. |
-| 8. E2E | `levi-qa` | After the approval, undoes any change made to the test cases outside QA and runs every case in a headless browser. Failing cases go back to the developer, and steps 6 to 8 repeat until the review approves and every case passes. |
+| 8. E2E | `levi-qa` | Only when you chose browser tests. After the approval, undoes any change made to the test cases outside QA and runs every case in a headless browser. Failing cases go back to the developer, and steps 6 to 8 repeat until the review approves and every case passes. Without browser tests, the run is done when the review approves. |
 
 ### When it stops
 
@@ -407,6 +416,8 @@ You get one review, as for a small change. `create-feature` and `fix-bug` do the
 QA writes screen-level test cases from the feature specs already in your repository. The spec is the only source: nothing comes from the code, the UI, the designs or outside knowledge, and no function is invented. Specs are never created or changed.
 
 Fits requests such as "generate test cases for F001", "write test scenarios from the spec" and "sinh test case cho F001, F002".
+
+Every QA call here writes or changes test cases, so it runs with the strong tier and `high` effort (the same holds for QA in `create-feature` and `fix-bug` whenever it writes or fixes test cases).
 
 ### What you get
 

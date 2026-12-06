@@ -1,14 +1,14 @@
 export const meta = {
   name: 'levi-fix-bug',
-  description: 'Fix a bug with TDD: the developer investigates and fixes it while QA writes the scenarios; the teamlead reviews every fix, then QA runs the scenarios end to end until they all pass',
+  description: 'Fix a bug with TDD: the developer investigates and fixes it while QA writes the scenarios; the teamlead reviews every fix, then, when browser tests are on, QA runs the scenarios end to end until they all pass',
   whenToUse: 'Started by the levi-fix-bug skill once the open points of the bug report are confirmed with the user',
   phases: [
     { title: 'Investigate', detail: 'the developer finds the root cause and makes tests fail on the bug; QA writes the scenarios at the same time' },
-    { title: 'Fix', detail: 'fix, unit and feature tests, teamlead review, E2E; repeat until the review approves and every scenario passes' },
+    { title: 'Fix', detail: 'fix, unit and feature tests, teamlead review, E2E when browser tests are on; repeat until the review approves and, with browser tests on, every scenario passes' },
   ],
 }
 
-// args: { slug, spec?, designs?, base, allMerged?, featureId?, testBase?, skillDir, maxRounds? } — see the skill's SKILL.md.
+// args: { slug, spec?, designs?, base, allMerged?, featureId?, testBase?, browserTests?, browserScope?, skillDir, maxRounds? } — see the skill's SKILL.md.
 const A = args || {}
 const absent = ['slug', 'base', 'skillDir'].filter((k) => !A[k])
 if (absent.length) return { status: 'error', message: `missing args: ${absent.join(', ')}` }
@@ -32,6 +32,13 @@ const LOCK_TESTS = `${WORK}/locked/tests`
 const LOCK_SCENARIOS = `${WORK}/locked/scenarios`
 const MAX_RED = 3
 const MAX_ROUNDS = A.maxRounds || 10
+// Browser tests (the E2E run) are slow and optional: the user chooses at the start, and a missing value means no.
+const BROWSER = A.browserTests === true
+const BROWSER_SCOPE = BROWSER && A.browserScope ? String(A.browserScope) : ''
+// QA writes and changes test cases with the strongest setting; running them keeps the agent's default.
+const QA_WRITE = { model: 'opus', effort: 'high' }
+// With browser tests off, nothing in the run may open a browser: not the new tests, and not the suite the gate runs.
+const NO_BROWSER = BROWSER ? '' : '\n\nBrowser tests are off for this run: write or rely on no test that opens a browser (an E2E runner, Playwright, a browser project of Vitest), and make every test command you return (testCommand and suiteCommand) leave out the tests that do.'
 
 const CONTEXT = [
   `Bug report, as the user gave it: ${REPORT}`,
@@ -88,6 +95,7 @@ const E2E = obj({
   status: STATUS,
   summary: { type: 'string' },
   results: { type: 'array', items: obj({ id: { type: 'string' }, result: { type: 'string', enum: ['PASS', 'FAIL'] }, evidence: { type: 'string' } }) },
+  skipped: { ...STRINGS, description: 'IDs of the cases left out on purpose because of the scope the user set. Empty when no scope was set' },
 })
 
 // ---- helpers ----
@@ -125,7 +133,7 @@ On top of the guide:
 - Do not record results: you record them later, when you run the cases.
 
 Return the number of cases as scenarioCount.`,
-    { label: 'qa:scenarios', phase: 'Investigate', agentType: 'levi-qa', schema: WRITTEN },
+    { label: 'qa:scenarios', phase: 'Investigate', agentType: 'levi-qa', schema: WRITTEN, ...QA_WRITE },
   )
   if (!written || written.status === 'BLOCKED') return { stop: 'blocked', detail: written ? written.summary : 'QA did not write the scenarios' }
   if (questionsOf(written).length) return { stop: 'questions', questions: written.questions }
@@ -147,7 +155,7 @@ Investigate this bug, test first. Do not fix it yet.
 3. Run them: they must fail now, because of the bug, not because of a typo or a wrong setup.
 
 Write ${INVESTIGATION}: expected against actual, the root cause with its locations, other places with the same cause, the tests that cover the bug, and how you will fix it.
-Return also the command that runs the tests covering the bug, the command for the whole suite, and how to start the app for end-to-end tests. After this step the tests that cover the bug are locked: the fix must pass them and nobody may change them.`,
+Return also the command that runs the tests covering the bug, the command for the whole suite, and how to start the app for end-to-end tests${BROWSER ? '' : ' (browser tests will not run, so leave app.start, app.url and app.notes empty)'}. After this step the tests that cover the bug are locked: the fix must pass them and nobody may change them.${NO_BROWSER}`,
     { label: 'developer:investigate', phase: 'Investigate', agentType: 'levi-developer', schema: INVESTIGATE },
   )
   for (let i = 1; ; i++) {
@@ -159,7 +167,7 @@ Return also the command that runs the tests covering the bug, the command for th
     if (red && red.exitCode !== 0) return { ...found, red: red.summary }
     if (i >= MAX_RED) return { stop: 'blocked', detail: `after ${MAX_RED} tries, no test fails on the buggy code` }
     found = await agent(
-      `${CONTEXT}\n\nThe tests you named (${found.bugTests.join(', ')}) all pass with \`${found.testCommand}\` on the buggy code, so they do not catch the bug. Write or correct the tests so that they fail because of this bug, then return your investigation again, updating ${INVESTIGATION}. Do not fix the bug yet.`,
+      `${CONTEXT}\n\nThe tests you named (${found.bugTests.join(', ')}) all pass with \`${found.testCommand}\` on the buggy code, so they do not catch the bug. Write or correct the tests so that they fail because of this bug, then return your investigation again, updating ${INVESTIGATION}. Do not fix the bug yet.${NO_BROWSER}`,
       { label: `developer:red-${i}`, phase: 'Investigate', agentType: 'levi-developer', schema: INVESTIGATE },
     )
   }
@@ -288,7 +296,7 @@ ${output}`,
   )
 }
 
-// ---- Fix: fix, tests, review, E2E, until the review approves and every scenario passes ----
+// ---- Fix: fix, tests, review, E2E when browser tests are on, until the review approves and every scenario passes ----
 
 phase('Fix')
 const gate = () =>
@@ -343,48 +351,59 @@ Check that the fix removes the root cause rather than the symptom, everywhere it
     continue
   }
 
-  // The review approved: QA runs its scenarios end to end.
+  // The review approved. QA must have finished the test cases, with browser tests on or off.
   if (!scenarios) {
     scenarios = await scenariosReady
     if (!scenarios) return { status: 'blocked', stage: 'scenarios', detail: 'QA did not finish the scenarios' }
     if (scenarios.stop === 'questions') return { status: 'questions', stage: 'scenarios', questions: scenarios.questions }
     if (scenarios.stop) return { status: 'blocked', stage: 'scenarios', detail: scenarios.detail }
   }
+  const caseIds = Array.from({ length: scenarios.scenarioCount }, (_, n) => `TC-${FEATURE_ID}-${String(n + 1).padStart(3, '0')}`)
+  const finish = (notRun) => ({
+    status: 'done',
+    rounds: round,
+    rootCause: inv.rootCause,
+    tests: inv.bugTests,
+    wroteTests: inv.wroteTests,
+    testCommand: inv.testCommand,
+    scenarios: { files: SCENARIO_FILES, count: scenarios.scenarioCount },
+    browserTests: BROWSER,
+    browserScope: BROWSER_SCOPE || undefined,
+    notRun,
+    review: review.summary,
+    suggestions: review.findings.filter((f) => f.severity === 'suggestion'),
+  })
+  // Changes to the test cases by anyone but QA are undone before they are used; QA's own results are kept after.
+  const restored = await restoreScenarios()
+  if (restored && restored.exitCode !== 0) log('the test cases had been changed outside QA and were restored')
+  if (!BROWSER) return finish(caseIds)
+
+  // Browser tests on: QA runs its scenarios end to end.
   const e2e = (note) =>
     agent(
       `${CONTEXT}
 
-The fix of this bug was approved in review. Run every test case in ${SCENARIOS} (there are ${scenarios.scenarioCount}) against the running app and record the results, following your test case guide, ${TEST_GUIDE} ("Recording results"), with the cases file ${CASES} and the output base ${TEST_BASE}. Run them ${
+The fix of this bug was approved in review. Run ${
+        BROWSER_SCOPE
+          ? `only the test cases in ${SCENARIOS} that the user chose with these words: "${BROWSER_SCOPE}". List the IDs of the others in skipped and do not run them`
+          : `every test case in ${SCENARIOS} (there are ${scenarios.scenarioCount})`
+      } against the running app and record the results, following your test case guide, ${TEST_GUIDE} ("Recording results"), with the cases file ${CASES} and the output base ${TEST_BASE}. Run them ${
         inv.hasUi ? "in a headless browser: the project's E2E runner (such as Playwright) or a browser tool you have" : 'through its API or CLI'
       }. Start the app with \`${inv.app.start}\` (${inv.app.url}; ${inv.app.notes}) and stop it when you are done.
-Change no application code. Return the result of every case, by its ID.${note ? `\n\n${note}` : ''}`,
+Change no application code. Return the result of every case you ran, by its ID.${note ? `\n\n${note}` : ''}`,
       { label: `qa:e2e-${round}`, phase: 'Fix', agentType: 'levi-qa', schema: E2E },
     )
-  // Changes to the test cases by anyone but QA are undone before QA runs them; QA's own results are kept after.
-  const restored = await restoreScenarios()
-  if (restored && restored.exitCode !== 0) log('the test cases had been changed outside QA and were restored')
   const run = await e2e()
   if (!run) return { status: 'blocked', stage: 'e2e', detail: 'the E2E run did not complete' }
   await snapshotScenarios()
+  const skipped = new Set(BROWSER_SCOPE ? (run.skipped || []).filter((id) => caseIds.includes(id)) : [])
   const failing = []
-  for (let n = 1; n <= scenarios.scenarioCount; n++) {
-    const id = `TC-${FEATURE_ID}-${String(n).padStart(3, '0')}`
+  for (const id of caseIds) {
+    if (skipped.has(id)) continue
     const r = run.results.find((x) => x.id === id)
     if (!r || r.result !== 'PASS') failing.push(`${id}: ${r ? r.evidence : 'not run'}`)
   }
-  if (!failing.length) {
-    return {
-      status: 'done',
-      rounds: round,
-      rootCause: inv.rootCause,
-      tests: inv.bugTests,
-      wroteTests: inv.wroteTests,
-      testCommand: inv.testCommand,
-      scenarios: { files: SCENARIO_FILES, count: scenarios.scenarioCount },
-      review: review.summary,
-      suggestions: review.findings.filter((f) => f.severity === 'suggestion'),
-    }
-  }
+  if (!failing.length) return finish([...skipped])
   last = { stage: 'e2e', failing }
   todo = `QA ran the test cases in ${SCENARIOS} end to end after the review, and these failed. Fix the code so that they pass:\n${failing.join('\n')}`
 }
